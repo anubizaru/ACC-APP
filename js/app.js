@@ -1464,15 +1464,23 @@
             <div><div class="muted" style="font-size:var(--text-xs)">วันครบกำหนด</div>{{ p.endDate && p.endDate !== \'0\' ? fmtDate(p.endDate) : \'—\' }}<div v-if="dueCountdown(p)" style="margin-top:4px"><span :class="isOverdue(p) ? \'badge pink\' : \'muted\'" style="font-size:var(--text-xs)">{{ dueCountdown(p) }}</span></div></div>\
           </div>\
         </div>\
-        <div class="card">\
-          <div v-if="active()" class="card-title">ทำรายการ</div>\
-          <div class="grid grid-3">\
-            <button v-if="active()" class="btn gold" @click="op=\'interest\'" data-testid="button-op-interest">รับค่าบริการ</button>\
-            <button v-if="active()" class="btn" @click="op=\'redeem\'" data-testid="button-op-redeem">ไถ่ถอน</button>\
-            <button v-if="active()" class="btn outline" @click="op=\'increase\'" data-testid="button-op-increase">เพิ่มต้น</button>\
-            <button v-if="active()" class="btn outline" @click="op=\'reduce\'" data-testid="button-op-reduce">ลดต้น</button>\
-            <button v-if="active()" class="btn danger" @click="op=\'sale\'" data-testid="button-op-sale">ขายสินค้า</button>\
-            <button class="btn outline" @click="showEditForm = true" data-testid="button-edit-product">แก้ไข</button>\
+        <div class="card product-actions-card">\
+          <div class="product-actions-layout">\
+            <div class="product-actions-preview" role="img" aria-label="ภาพตัวอย่างสินค้า">\
+              <img src="assets/sample-id-card.jpg" alt="" />\
+              <span>ภาพตัวอย่าง</span>\
+            </div>\
+            <div class="product-actions-content">\
+              <div v-if="active()" class="card-title">ทำรายการ</div>\
+              <div class="grid grid-3">\
+                <button v-if="active()" class="btn gold" @click="op=\'interest\'" data-testid="button-op-interest">รับค่าบริการ</button>\
+                <button v-if="active()" class="btn" @click="op=\'redeem\'" data-testid="button-op-redeem">ไถ่ถอน</button>\
+                <button v-if="active()" class="btn outline" @click="op=\'increase\'" data-testid="button-op-increase">เพิ่มต้น</button>\
+                <button v-if="active()" class="btn outline" @click="op=\'reduce\'" data-testid="button-op-reduce">ลดต้น</button>\
+                <button v-if="active()" class="btn danger" @click="op=\'sale\'" data-testid="button-op-sale">ขายสินค้า</button>\
+                <button class="btn outline" @click="showEditForm = true" data-testid="button-edit-product">แก้ไข</button>\
+              </div>\
+            </div>\
           </div>\
         </div>\
         <div class="card">\

@@ -51,7 +51,7 @@ Status colors are paired with readable text labels; color is not the only status
 - At 640px and below, stack dashboard balances, scroll the seven-day strip horizontally, and present dialogs as scrollable bottom sheets.
 - Keep the dashboard's action order: search and new pledge, principal summary, due-date strip, follow-up list.
 - Selecting a calendar day filters the follow-up list; selecting a record opens its existing product details and transaction actions.
-- Product rows keep customer and item details readable on mobile, with history, status, and delete controls arranged below rather than compressing the primary text.
+- Product detail dialogs place the provided, clearly labeled sample ID-card image beside the transaction actions; it is not a photo of the listed item. Keep product rows focused on customer and item details, with history, status, and delete controls arranged below on mobile.
 - Reuse the shared card, button, chip, input, badge, table, dialog, receipt, and snackbar styles across every route.
 
 ## Accessibility

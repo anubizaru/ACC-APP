@@ -48,6 +48,12 @@
     route: { view: 'dashboard', id: null }
   })
 
+  var customerImageFolder = { name: '', files: Object.create(null) }
+
+  function normalizeCustomerImageName(name) {
+    return String(name || '').normalize('NFC').trim().toLowerCase()
+  }
+
   function genId() {
     if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID()
     return 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10)
@@ -1386,7 +1392,12 @@
     },
     emits: ['close'],
     data: function () {
-      return { store: store, op: null, showEditForm: false }
+      return {
+        store: store,
+        op: null,
+        showEditForm: false,
+        customerImageUrl: ''
+      }
     },
     computed: {
       p: function () {
@@ -1414,7 +1425,16 @@
       },
       remainingTotal: function () {
         return this.statementTotals.cashIn - this.statementTotals.cashOut
-      }
+      },
+      customerImageSrc: function () { return this.customerImageUrl || 'assets/sample-id-card.jpg' },
+      hasCustomerImage: function () { return !!this.customerImageUrl }
+    },
+    watch: {
+      'p.customerName': function () { this.refreshCustomerImage() }
+    },
+    mounted: function () { this.refreshCustomerImage() },
+    beforeUnmount: function () {
+      if (this.customerImageUrl) URL.revokeObjectURL(this.customerImageUrl)
     },
     methods: {
       fmtDate: fmtDate, fmtMoney: fmtMoney, dueLabel: dueLabel, statusBadge: statusBadge, typeLabel: typeLabel, typeOf: typeOf,
@@ -1438,6 +1458,23 @@
         id = String(id || '')
         if (!id || id.length < 13) return id || '—'
         return id.slice(0, 1) + '-' + id.slice(1, 5) + '-' + id.slice(5, 10) + '-' + id.slice(10, 12) + '-' + id.slice(12)
+      },
+      refreshCustomerImage: function () {
+        if (this.customerImageUrl) URL.revokeObjectURL(this.customerImageUrl)
+        this.customerImageUrl = ''
+        if (!this.p) return
+        var filename = normalizeCustomerImageName(this.p.customerName)
+        var file = customerImageFolder.files[filename]
+        if (file) this.customerImageUrl = URL.createObjectURL(file)
+      },
+      handleCustomerImageError: function () {
+        if (this.customerImageUrl) {
+          URL.revokeObjectURL(this.customerImageUrl)
+          this.customerImageUrl = ''
+          snack('เปิดภาพลูกค้าไม่สำเร็จ ใช้ภาพตัวอย่างแทน', true)
+        } else {
+          snack('เปิดภาพตัวอย่างไม่สำเร็จ', true)
+        }
       },
       cashInOf: cashInOf
     },
@@ -1466,9 +1503,9 @@
         </div>\
         <div class="card product-actions-card">\
           <div class="product-actions-layout">\
-            <div class="product-actions-preview" role="img" aria-label="ภาพตัวอย่างสินค้า">\
-              <img src="assets/sample-id-card.jpg" alt="" />\
-              <span>ภาพตัวอย่าง</span>\
+            <div class="product-actions-preview" role="img" :aria-label="hasCustomerImage ? \'ภาพของลูกค้า \' + p.customerName : \'ภาพตัวอย่างสินค้า\'">\
+              <img :src="customerImageSrc" alt="" @error="handleCustomerImageError" />\
+              <span>{{ hasCustomerImage ? \'ภาพลูกค้า\' : \'ภาพตัวอย่าง\' }}</span>\
             </div>\
             <div class="product-actions-content">\
               <div v-if="active()" class="card-title">ทำรายการ</div>\
@@ -1944,7 +1981,8 @@
         userForm: { name: '', email: '', password: '', role: 'staff' },
         passForm: { current: '', next: '' },
         busy: false,
-        deletingTypeId: ''
+        deletingTypeId: '',
+        customerImageFolderName: customerImageFolder.name
       }
     },
     computed: {
@@ -1954,6 +1992,38 @@
     methods: {
       fmtDate: fmtDate,
       active: function (u) { return Number(u.active) === 1 },
+      chooseCustomerImageFolder: function () {
+        var input = this.$refs.customerImageFolder
+        if (!input || !('webkitdirectory' in input)) {
+          snack('เบราว์เซอร์นี้ไม่รองรับการเลือกโฟลเดอร์รูปภาพ', true)
+          return
+        }
+        input.click()
+      },
+      loadCustomerImageFolder: function (event) {
+        var files = Array.prototype.slice.call(event.target.files || [])
+        var nextFiles = Object.create(null)
+        files.forEach(function (file) {
+          var filename = String(file.name || '')
+          var extensionIndex = filename.lastIndexOf('.')
+          if (extensionIndex <= 0) return
+          var extension = filename.slice(extensionIndex + 1).toLowerCase()
+          if (['jpg', 'jpeg', 'png', 'webp'].indexOf(extension) < 0) return
+          var key = normalizeCustomerImageName(filename.slice(0, extensionIndex))
+          if (key && !nextFiles[key]) nextFiles[key] = file
+        })
+
+        customerImageFolder.files = nextFiles
+        customerImageFolder.name = files.length && files[0].webkitRelativePath
+          ? files[0].webkitRelativePath.split('/')[0]
+          : ''
+        this.customerImageFolderName = customerImageFolder.name
+        event.target.value = ''
+
+        var count = Object.keys(nextFiles).length
+        if (count) snack('เลือกโฟลเดอร์แล้ว พบ ' + count + ' ชื่อไฟล์ภาพที่รองรับ')
+        else snack('ไม่พบไฟล์ JPG, JPEG, PNG หรือ WebP ในโฟลเดอร์ที่เลือก', true)
+      },
       saveType: async function () {
         if (!this.typeForm.name.trim()) { snack('กรุณากรอกชื่อประเภทสินค้า', true); return }
         var res = await call('type.save', this.typeForm, genId())
@@ -2015,6 +2085,15 @@
     template: '\
       <div>\
         <h2 class="page-title">ตั้งค่า</h2>\
+        <div class="card mb-4">\
+          <div class="card-title">โฟลเดอร์รูปภาพลูกค้า</div>\
+          <p class="muted" style="font-size:var(--text-sm)">เลือกรูปจากโฟลเดอร์ ID-Card เพื่อจับคู่ชื่อไฟล์กับชื่อลูกค้า ภาพจะไม่ถูกคัดลอกหรืออัปโหลด</p>\
+          <input ref="customerImageFolder" class="sr-only" type="file" webkitdirectory directory multiple accept=".jpg,.jpeg,.png,.webp" aria-label="เลือกโฟลเดอร์รูปภาพลูกค้า" tabindex="-1" @change="loadCustomerImageFolder" />\
+          <div class="row spread">\
+            <span class="muted" style="font-size:var(--text-xs)">{{ customerImageFolderName ? \'เลือกแล้ว: \' + customerImageFolderName + \' (เลือกใหม่หลังรีเฟรช)\' : \'ยังไม่ได้เลือกโฟลเดอร์รูปภาพ\' }}</span>\
+            <button type="button" class="btn outline sm" @click="chooseCustomerImageFolder">{{ customerImageFolderName ? \'เปลี่ยนโฟลเดอร์รูป\' : \'เลือกโฟลเดอร์รูป\' }}</button>\
+          </div>\
+        </div>\
         <div class="chip-row mb-4">\
           <button class="chip" :class="{active: tab===\'types\'}" @click="tab=\'types\'">ประเภทสินค้า</button>\
           <button class="chip" :class="{active: tab===\'due\'}" @click="tab=\'due\'">กำหนดชำระ</button>\

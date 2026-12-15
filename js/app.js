@@ -829,6 +829,7 @@
         busy: false,
         applyingHistory: false,
         historySelectedName: '',
+        customerImageUrl: '',
         errs: {},
         requestId: genId()
       }
@@ -851,6 +852,8 @@
         if (this.isEdit || !name || !store.data) return null
         return customerRiskIndex(store.data.products, store.data.statements)[name] || null
       },
+      customerImageSrc: function () { return this.customerImageUrl || 'assets/sample-id-card.jpg' },
+      hasCustomerImage: function () { return !!this.customerImageUrl },
       endPreview: function () {
         if (this.form.due == 0) return '—'
         return fmtDate(calEndDate(Number(this.form.due), this.form.startDate))
@@ -865,10 +868,15 @@
     watch: {
       'form.customerName': function (name) {
         if (name.trim() !== this.historySelectedName) this.historySelectedName = ''
+        this.refreshCustomerImage()
       },
       'form.price': function (price) {
         if (!this.isEdit && !this.applyingHistory) this.form.interest = price ? calInterest(Number(price)) : ''
       }
+    },
+    mounted: function () { this.refreshCustomerImage() },
+    beforeUnmount: function () {
+      if (this.customerImageUrl) URL.revokeObjectURL(this.customerImageUrl)
     },
     methods: {
       fmtDate: fmtDate,
@@ -876,16 +884,34 @@
       dueLabel: dueLabel,
       typeOf: typeOf,
       num: function (v) { return Number(v) },
+      refreshCustomerImage: function () {
+        if (this.customerImageUrl) URL.revokeObjectURL(this.customerImageUrl)
+        this.customerImageUrl = ''
+        var filename = normalizeCustomerImageName(this.form.customerName)
+        var file = customerImageFolder.files[filename]
+        if (file) this.customerImageUrl = URL.createObjectURL(file)
+      },
+      handleCustomerImageError: function () {
+        if (this.customerImageUrl) {
+          URL.revokeObjectURL(this.customerImageUrl)
+          this.customerImageUrl = ''
+          snack('เปิดภาพลูกค้าไม่สำเร็จ ใช้ภาพตัวอย่างแทน', true)
+        } else {
+          snack('เปิดภาพตัวอย่างไม่สำเร็จ', true)
+        }
+      },
       useHistory: function (product) {
         var self = this
         this.applyingHistory = true
-        var fields = ['customerIdCard', 'typeId', 'detail', 'desc', 'price', 'interest', 'due']
+        var fields = ['customerIdCard', 'detail', 'desc', 'price', 'interest']
         for (var i = 0; i < fields.length; i++) {
           var field = fields[i]
           if ((this.form[field] === '' || this.form[field] == null) && product[field] != null && product[field] !== '') {
             this.form[field] = product[field]
           }
         }
+        if (product.typeId != null) this.form.typeId = product.typeId
+        if (product.due != null) this.form.due = product.due
         this.form.customerName = product.customerName || this.form.customerName
         this.historySelectedName = this.form.customerName.trim()
         this.$nextTick(function () { self.applyingHistory = false })
@@ -949,6 +975,12 @@
     template: '\
       <Modal :title="isEdit ? \'แก้ไขข้อมูลสินค้า\' : \'รับสินค้าใหม่\'" @close="$emit(\'close\')">\
         <form @submit.prevent="submit">\
+          <div class="field">\
+            <div class="product-actions-preview product-form-preview" role="img" :aria-label="hasCustomerImage ? \'ภาพของลูกค้า \' + form.customerName : \'ภาพตัวอย่างสินค้า\'">\
+              <img :src="customerImageSrc" alt="" @error="handleCustomerImageError" />\
+              <span>{{ hasCustomerImage ? \'ภาพลูกค้า\' : \'ตัวอย่าง\' }}</span>\
+            </div>\
+          </div>\
           <div class="field"><label for="pf-product-no">เลขที่สินค้า *</label>\
             <input id="pf-product-no" class="input" type="number" min="1" step="1" :class="{invalid: errs.productNo}" v-model.number="form.productNo" data-testid="input-product-no" />\
             <span v-if="errs.productNo" class="err">{{ errs.productNo }}</span>\

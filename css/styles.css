@@ -257,6 +257,29 @@ a, button, input, textarea, select {
 .customer-risk-item { display: flex; align-items: center; gap: 4px; color: var(--color-text-muted); font-size: 0.6875rem; white-space: nowrap; }
 .customer-risk-item i { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; }
 .customer-risk-note { color: var(--color-text-muted); font-size: var(--text-xs); }
+.product-form-image-row {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+.product-form-preview { margin: 0; }
+.product-form-risk {
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+}
+.product-form-risk .customer-risk-chart {
+  width: 56px;
+  height: 56px;
+}
+.product-form-risk .customer-risk-chart::before { inset: 8px; }
+.product-form-risk .customer-risk-legend {
+  grid-template-columns: repeat(2, max-content);
+  gap: 3px var(--space-2);
+  margin-bottom: 3px;
+}
+.product-form-risk .customer-risk-note { line-height: 1.35; }
 .product-customer-risk { display: flex; align-items: center; gap: var(--space-2); }
 .product-customer-risk .customer-risk-legend { grid-template-columns: repeat(2, 74px); }
 .product-customer-risk-chart { width: 36px; height: 36px; }
@@ -929,6 +952,8 @@ button.follow-up-row:hover { background: var(--color-surface); }
 @media (max-width: 640px) {
   .product-actions-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .product-actions-preview { width: 100%; }
+  .product-form-image-row { grid-template-columns: minmax(0, 1fr); }
+  .product-form-risk { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .calendar-day:active { transform: none; }

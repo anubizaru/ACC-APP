@@ -976,9 +976,22 @@
       <Modal :title="isEdit ? \'แก้ไขข้อมูลสินค้า\' : \'รับสินค้าใหม่\'" @close="$emit(\'close\')">\
         <form @submit.prevent="submit">\
           <div class="field">\
-            <div class="product-actions-preview product-form-preview" role="img" :aria-label="hasCustomerImage ? \'ภาพของลูกค้า \' + form.customerName : \'ภาพตัวอย่างสินค้า\'">\
-              <img :src="customerImageSrc" alt="" @error="handleCustomerImageError" />\
-              <span>{{ hasCustomerImage ? \'ภาพลูกค้า\' : \'ตัวอย่าง\' }}</span>\
+            <div class="product-form-image-row">\
+              <div class="product-actions-preview product-form-preview" role="img" :aria-label="hasCustomerImage ? \'ภาพของลูกค้า \' + form.customerName : \'ภาพตัวอย่างสินค้า\'">\
+                <img :src="customerImageSrc" alt="" @error="handleCustomerImageError" />\
+                <span>{{ hasCustomerImage ? \'ภาพลูกค้า\' : \'ตัวอย่าง\' }}</span>\
+              </div>\
+              <div v-if="customerRisk" class="customer-risk product-form-risk" data-testid="customer-history-risk" :aria-label="\'สัดส่วนประวัติลูกค้า \' + customerRisk.total + \' รายการ\'">\
+                <div class="customer-risk-chart" :style="customerRisk.chartStyle" role="img" :aria-label="\'สัดส่วนประวัติจาก \' + customerRisk.total + \' รายการ\'"><span>{{ customerRisk.total }}</span></div>\
+                <div>\
+                  <div class="customer-risk-legend">\
+                    <span v-for="group in customerRisk.groups" :key="group.key" class="customer-risk-item">\
+                      <i :style="{background: group.color}"></i>{{ group.label }} {{ group.percent }}%\
+                    </span>\
+                  </div>\
+                  <div class="customer-risk-note">สถิติย้อนหลัง {{ customerRisk.total }} รายการ<br />ไม่ใช่การทำนายแน่นอน</div>\
+                </div>\
+              </div>\
             </div>\
           </div>\
           <div class="field"><label for="pf-product-no">เลขที่สินค้า *</label>\
@@ -988,16 +1001,7 @@
           <div class="field"><label for="pf-name">ชื่อลูกค้า *</label>\
             <div class="customer-name-row">\
               <input id="pf-name" class="input" :class="{invalid: errs.customerName}" v-model="form.customerName" data-testid="input-customer" />\
-              <div v-if="customerRisk" class="customer-risk" data-testid="customer-history-risk" :aria-label="\'สัดส่วนประวัติลูกค้า \' + customerRisk.total + \' รายการ\'">\
-                <div class="customer-risk-chart" :style="customerRisk.chartStyle" role="img" :aria-label="\'สัดส่วนประวัติจาก \' + customerRisk.total + \' รายการ\'"><span>{{ customerRisk.total }}</span></div>\
-                <div class="customer-risk-legend">\
-                  <span v-for="group in customerRisk.groups" :key="group.key" class="customer-risk-item">\
-                    <i :style="{background: group.color}"></i>{{ group.label }} {{ group.percent }}%\
-                  </span>\
-                </div>\
-              </div>\
             </div>\
-            <span v-if="customerRisk" class="customer-risk-note">สถิติย้อนหลัง {{ customerRisk.total }} รายการ ไม่ใช่การทำนายแน่นอน</span>\
             <span v-if="errs.customerName" class="err">{{ errs.customerName }}</span>\
             <div v-if="customerHistory.length || (form.customerName.trim() && !isEdit && form.customerName.trim() !== historySelectedName)" class="customer-history" aria-label="ประวัติรายการของลูกค้า">\
               <div class="customer-history-title">ประวัติรายการ ({{ customerHistory.length }})</div>\

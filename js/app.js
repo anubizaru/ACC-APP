@@ -47,6 +47,13 @@
     snack: { show: false, text: '', err: false },
     route: { view: 'dashboard', id: null }
   })
+  var idCardPhotoCache = Object.create(null)
+  var idCardPhotoNoticeShown = false
+
+  function clearIdCardPhotoCache() {
+    idCardPhotoCache = Object.create(null)
+    idCardPhotoNoticeShown = false
+  }
 
   function genId() {
     if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID()
@@ -209,6 +216,7 @@
   }
 
   function startDemo() {
+    clearIdCardPhotoCache()
     store.mode = 'demo'
     store.api = PawnAPI.demo()
     store.backendProvider = null
@@ -239,6 +247,7 @@
   }
 
   function disconnect() {
+    clearIdCardPhotoCache()
     store.api = null
     store.mode = null
     store.backendProvider = null
@@ -254,6 +263,7 @@
   async function doLogin(email, password) {
     var res = await call('login', { email: email, password: password })
     if (res && res.ok) {
+      clearIdCardPhotoCache()
       store.token = res.token
       lsSet('pawn_token', res.token)
       // ตั้ง user หลัง bootstrap เสร็จ เพื่อไม่ให้เมนูโผล่ก่อนข้อมูลพร้อม แล้วถูกสลับหน้ากลับ dashboard ทีหลัง
@@ -272,6 +282,7 @@
 
   function logout() {
     call('logout')
+    clearIdCardPhotoCache()
     store.user = null
     store.token = null
     store.data = null
@@ -1183,6 +1194,7 @@
         <div class="row spread">\
           <div><h2 class="page-title" style="margin-bottom:8px">สินค้า</h2></div>\
         </div>\
+        <p v-if="store.mode === \'demo\' || store.backendProvider === \'cloudflare\'" class="muted" style="font-size:var(--text-xs);margin:-4px 0 12px">รูปบัตรจาก Google Drive แสดงเมื่อเชื่อมต่อ Google Apps Script</p>\
         <div class="row mb-4">\
           <div class="product-search-group">\
             <button type="button" class="btn product-search-add" @click="showForm = true; editProduct = null" aria-label="รับสินค้าใหม่" title="รับสินค้าใหม่" data-testid="button-add-product"><FlatIcon name="plus" /></button>\
@@ -1212,10 +1224,13 @@
           </div>\
           <div v-for="p in visibleList" :key="p.id" class="list-row clickable product-list-row" @click="detailProductId = p.id" :data-testid="\'card-product-\' + p.id">\
             <button type="button" class="prod-no" :style="dueColorStyle(p.due)" @click.stop="recordProduct = p" :aria-label="\'ดูรายละเอียดรายการสินค้าเลขที่ \' + p.productNo" title="ดูรายละเอียดรายการ" :data-testid="\'button-product-record-\' + p.id">{{ p.productNo }}</button>\
-            <div class="grow">\
+            <div class="grow customer-info">\
+              <CustomerIdCardPhoto :customer-name="p.customerName" />\
+              <div>\
               <div class="title">{{ p.customerName }}</div>\
               <div class="sub">{{ p.detail }} · {{ dueLabel(p.due) }} · ครบกำหนด {{ p.endDate && p.endDate !== \'0\' ? fmtDate(p.endDate) : \'—\' }}</div>\
               <div class="sub">ต้น {{ fmtMoney(p.price) }} ฿ · ค่าบริการ {{ fmtMoney(p.interest) }} ฿ · รับ {{ fmtDate(p.startDate) }}</div>\
+              </div>\
             </div>\
             <div v-if="customerRiskFor(p)" class="product-customer-risk" :data-testid="\'customer-risk-product-\' + p.id" :aria-label="\'สัดส่วนประวัติลูกค้า \' + customerRiskFor(p).total + \' รายการ\'">\
               <div class="customer-risk-chart product-customer-risk-chart" :style="customerRiskFor(p).chartStyle" role="img" :aria-label="\'สัดส่วนประวัติจาก \' + customerRiskFor(p).total + \' รายการ\'"><span>{{ customerRiskFor(p).total }}</span></div>\
@@ -1241,6 +1256,52 @@
         <ProductRecordDialog v-if="recordProduct" :product="recordProduct" :statements="statementsFor(recordProduct)" @close="recordProduct = null" />\
         <ProductDetail v-if="detailProductId" :product-id="detailProductId" in-modal @close="detailProductId = null" />\
       </div>'
+  }
+
+  var CustomerIdCardPhoto = {
+    props: ['customerName'],
+    data: function () { return { src: '', requestNo: 0 } },
+    mounted: function () {
+      this.loadPhoto()
+    },
+    watch: {
+      customerName: function () {
+        this.src = ''
+        this.loadPhoto()
+      }
+    },
+    methods: {
+      loadPhoto: async function () {
+        var requestNo = ++this.requestNo
+        this.src = ''
+        if (store.mode !== 'real' || store.backendProvider !== 'apps-script' || !store.user) return
+        var customerName = String(this.customerName || '').trim()
+        if (!customerName) return
+        var key = store.user.id + '|' + customerName
+        if (!idCardPhotoCache[key]) {
+          idCardPhotoCache[key] = call('customer.idCardImage', { customerName: customerName }).then(function (res) {
+            if (!res || !res.ok) {
+              if (!idCardPhotoNoticeShown && (!res || res.error !== 'network')) {
+                var messages = {
+                  'id-card-folder-not-found': 'ไม่พบโฟลเดอร์ ID-Card ใน Google Drive',
+                  'id-card-folder-ambiguous': 'พบโฟลเดอร์ชื่อ ID-Card มากกว่าหนึ่งรายการ',
+                  'id-card-image-ambiguous': 'พบรูปชื่อเดียวกันหลายไฟล์ใน ID-Card',
+                  'id-card-image-too-large': 'รูปบัตรมีขนาดเกิน 2 MB',
+                  'unsupported-provider': 'การแสดงรูปจาก Drive ใช้ได้เฉพาะ Google Apps Script'
+                }
+                snack(messages[res && res.error] || 'โหลดรูปบัตรจาก Google Drive ไม่สำเร็จ', true)
+                idCardPhotoNoticeShown = true
+              }
+              return ''
+            }
+            return res.found ? res.src : ''
+          })
+        }
+        var src = await idCardPhotoCache[key]
+        if (this.requestNo === requestNo) this.src = src
+      }
+    },
+    template: '<img v-if="src" class="customer-id-card-photo" :src="src" :alt="\'รูปบัตรของ \' + customerName" loading="lazy" />'
   }
 
   /* ---------- กล่องโต้ตอบรายการการเงิน ---------- */
@@ -2252,8 +2313,12 @@
               <p><button class="btn gold sm" @click="copyCode" data-testid="button-copy-code">คัดลอกโค้ดทั้งหมด</button> แล้ววาง (Ctrl+V) ในหน้า Apps Script</p>\
             </div></div>\
             <div class="step"><div class="n"></div><div class="body">\
+              <b>เตรียมรูปบัตรประชาชน (ถ้าต้องการแสดงรูป)</b>\
+              <p>เก็บไฟล์ .jpg, .png หรือ .webp ไว้ในโฟลเดอร์ Google Drive ชื่อ <code>ID-Card</code> และตั้งชื่อไฟล์ให้ตรงกับชื่อลูกค้า (ไม่รวมสกุลไฟล์) ต้องมีโฟลเดอร์ชื่อนี้เพียงโฟลเดอร์เดียว และบัญชีเจ้าของ Apps Script ต้องเข้าถึงได้; ไม่ต้องเปิดแชร์รูปเป็นสาธารณะ</p>\
+            </div></div>\
+            <div class="step"><div class="n"></div><div class="body">\
               <b>ตั้งอีเมลผู้ดูแลและรัน setup</b>\
-              <p>ในโค้ด แก้ <code>var ADMIN_EMAIL = \'admin@example.com\'</code> เป็นอีเมลของคุณ แล้วกดปุ่ม Run เลือกฟังก์ชัน <code>setup</code> ครั้งแรกจะขอสิทธิ์ — กดอนุญาต (Advanced → ไปต่อ) จะมี popup แจ้งรหัสผ่าน admin ที่สร้างให้ จดไว้ (ถ้าไม่มี popup ให้เปิด Execution log ด้านล่าง editor — รหัสจะอยู่ในนั้น) และแนะนำให้ตั้ง Project settings → Time zone เป็น Bangkok</p>\
+              <p>ในโค้ด แก้ <code>var ADMIN_EMAIL = \'admin@example.com\'</code> เป็นอีเมลของคุณ แล้วกดปุ่ม Run เลือกฟังก์ชัน <code>setup</code> ครั้งแรกจะขอสิทธิ์ — กดอนุญาต (Advanced → ไปต่อ) รวมถึงสิทธิ์เข้าถึง Drive หากใช้รูปภาพ จากนั้นจะมี popup แจ้งรหัสผ่าน admin ที่สร้างให้ จดไว้ (ถ้าไม่มี popup ให้เปิด Execution log ด้านล่าง editor — รหัสจะอยู่ในนั้น) และแนะนำให้ตั้ง Project settings → Time zone เป็น Bangkok</p>\
             </div></div>\
             <div class="step"><div class="n"></div><div class="body">\
               <b>Deploy เป็น Web App</b>\
@@ -2270,7 +2335,7 @@
           <div class="card-title">หมายเหตุสำคัญ</div>\
           <ul style="font-size:var(--text-sm);color:var(--color-text-muted);padding-left:20px;line-height:1.9">\
             <li>ข้อมูลทั้งหมดอยู่ใน Google Sheet ของคุณเอง — ดูและแก้ไขตรง ๆ ในชีตได้</li>\
-            <li>ถ้าแก้โค้ดใน Apps Script หลัง deploy ต้อง Deploy → Manage deployments → แก้ไข → Version: New เสมอ</li>\
+            <li>หลังวางโค้ดเวอร์ชันใหม่ ให้รัน <code>setup</code> อีกครั้งเพื่ออนุญาตสิทธิ์ Google Drive แล้ว Deploy → Manage deployments → แก้ไข → Version: New</li>\
             <li>แชร์ชีตให้คนอื่นได้ แต่การเข้าแก้ข้อมูลควรทำผ่านแอปเพื่อความถูกต้องของยอด</li>\
             <li>เหมาะกับร้านเดียว/ผู้ใช้ไม่มาก (Google จำกัดการเรียกใช้ต่อวัน) ถ้าขยายกิจการมาก ๆ ควรย้ายไปฐานข้อมูลจริง</li>\
           </ul>\
@@ -2328,7 +2393,7 @@
 
   var app = createApp(Root)
   // register ทุก component แบบ global เพื่อให้ component ที่ซ้อนกัน (Modal/ProductForm/FinanceDialog) ใช้ได้
-  var allComponents = { Snackbar: Snackbar, FlatIcon: FlatIcon, Modal: Modal, Welcome: Welcome, Login: Login, Nav: Nav, Dashboard: Dashboard, ProductForm: ProductForm, ProductRecordDialog: ProductRecordDialog, Products: Products, FinanceDialog: FinanceDialog, ProductDetail: ProductDetail, Accounting: Accounting, Creditors: Creditors, Reports: Reports, Settings: Settings, Guide: Guide }
+  var allComponents = { Snackbar: Snackbar, FlatIcon: FlatIcon, Modal: Modal, Welcome: Welcome, Login: Login, Nav: Nav, Dashboard: Dashboard, ProductForm: ProductForm, ProductRecordDialog: ProductRecordDialog, Products: Products, CustomerIdCardPhoto: CustomerIdCardPhoto, FinanceDialog: FinanceDialog, ProductDetail: ProductDetail, Accounting: Accounting, Creditors: Creditors, Reports: Reports, Settings: Settings, Guide: Guide }
   Object.keys(allComponents).forEach(function (k) { app.component(k, allComponents[k]) })
   // helper ให้ทุก component เข้าถึงการเปลี่ยนหน้าแบบง่าย
   app.config.globalProperties.$go = function (path) { location.hash = '#/' + path }

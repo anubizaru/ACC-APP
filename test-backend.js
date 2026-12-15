@@ -76,6 +76,7 @@ function makeMockLock() {
 
 const Utilities = {
   getUuid: () => crypto.randomUUID(),
+  base64Encode: bytes => Buffer.from(bytes).toString('base64'),
   formatDate(d, tz, fmt) {
     const p = n => String(n).padStart(2, '0')
     if (fmt === 'yyyy-MM-dd') return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
@@ -97,10 +98,21 @@ function loadGas(adminEmail) {
   code = code.replace(/var ADMIN_EMAIL = '[^']*'/, "var ADMIN_EMAIL = '" + adminEmail + "'")
   const mod = { exports: {} }
   const fn = new Function(
-    'module', 'SpreadsheetApp', 'PropertiesService', 'CacheService', 'LockService', 'Utilities', 'Logger', 'ContentService',
+    'module', 'SpreadsheetApp', 'PropertiesService', 'CacheService', 'LockService', 'Utilities', 'Logger', 'ContentService', 'DriveApp',
     code + '\n;module.exports = { setup, route_, doPost }'
   )
   const { ss, sheets } = makeMockSpreadsheet()
+  const driveFolders = []
+  function iterator(items) {
+    let index = 0
+    return {
+      hasNext: () => index < items.length,
+      next: () => items[index++]
+    }
+  }
+  const DriveApp = {
+    getFoldersByName: name => iterator(driveFolders.filter(folder => folder.name === name))
+  }
   const PropertiesService = {
     getScriptProperties: () => ({
       getProperty: (k) => (k in scriptProps ? scriptProps[k] : null),
@@ -108,8 +120,8 @@ function loadGas(adminEmail) {
     })
   }
   const cache = makeMockCache()
-  fn(mod, ss, PropertiesService, { getScriptCache: () => cache }, { getScriptLock: () => makeMockLock() }, Utilities, Logger, ContentService)
-  return Object.assign(mod.exports, { __testSheets: sheets })
+  fn(mod, ss, PropertiesService, { getScriptCache: () => cache }, { getScriptLock: () => makeMockLock() }, Utilities, Logger, ContentService, DriveApp)
+  return Object.assign(mod.exports, { __testSheets: sheets, __testDrive: driveFolders })
 }
 
 const scriptProps = {}
@@ -161,6 +173,59 @@ const token = loginRes.token
 // 6) ไม่มี token → ปฏิเสธ
 eq('ไม่มี token ถูกปฏิเสธ', G.route_({ action: 'bootstrap' }), { ok: false, error: 'auth' })
 eq('ไม่มี token ลบประเภทสินค้าไม่ได้', G.route_({ action: 'type.delete', data: { id: 'type-id' } }), { ok: false, error: 'auth' })
+eq('ไม่มี token อ่านรูปบัตรไม่ได้', G.route_({ action: 'customer.idCardImage', data: { customerName: 'สมชาย ใจดี' } }), { ok: false, error: 'auth' })
+eq('ไม่พบโฟลเดอร์ ID-Card', G.route_({ action: 'customer.idCardImage', token: token, data: { customerName: 'สมชาย ใจดี' } }), { ok: false, error: 'id-card-folder-not-found' })
+G.__testDrive.push({
+  name: 'ID-Card',
+  getFilesByName: name => {
+    const files = [
+      { name: 'สมชาย ใจดี สำเนา.jpg', mimeType: 'image/jpeg', bytes: Buffer.from('wrong') },
+      { name: 'สมชาย ใจดี.jpg', mimeType: 'image/jpeg', bytes: Buffer.from('portrait') }
+    ].filter(file => file.name === name)
+    let index = 0
+    return { hasNext: () => index < files.length, next: () => {
+      const file = files[index++]
+      return {
+        getName: () => file.name,
+        getMimeType: () => file.mimeType,
+        getSize: () => file.bytes.length,
+        getBlob: () => ({ getBytes: () => Array.from(file.bytes) })
+      }
+    } }
+  }
+})
+eq('อ่านรูปที่ชื่อไฟล์ตรงกับชื่อลูกค้า', G.route_({ action: 'customer.idCardImage', token: token, data: { customerName: 'สมชาย ใจดี' } }), {
+  ok: true, found: true, src: 'data:image/jpeg;base64,cG9ydHJhaXQ='
+})
+G.__testDrive[0].getFilesByName = searchName => {
+  let available = searchName === 'สมชาย ใจดี.jpg'
+  return {
+    hasNext: () => available,
+    next: () => {
+      available = false
+      return {
+        getMimeType: () => 'image/jpeg',
+        getSize: () => 2 * 1024 * 1024 + 1
+      }
+    }
+  }
+}
+eq('ปฏิเสธรูปที่ใหญ่กว่า 2 MB', G.route_({ action: 'customer.idCardImage', token: token, data: { customerName: 'สมชาย ใจดี' } }), { ok: false, error: 'id-card-image-too-large' })
+G.__testDrive[0].getFilesByName = searchName => {
+  const names = ['สมชาย ใจดี.jpg', 'สมชาย ใจดี.png']
+  const files = names.filter(name => name === searchName)
+  let index = 0
+  return { hasNext: () => index < files.length, next: () => {
+    const name = files[index++]
+    return {
+      getName: () => name,
+      getMimeType: () => name.endsWith('.png') ? 'image/png' : 'image/jpeg',
+      getSize: () => 1,
+      getBlob: () => ({ getBytes: () => [1] })
+    }
+  } }
+}
+eq('ไม่แสดงรูปเมื่อมีไฟล์ชื่อลูกค้าซ้ำ', G.route_({ action: 'customer.idCardImage', token: token, data: { customerName: 'สมชาย ใจดี' } }), { ok: false, error: 'id-card-image-ambiguous' })
 
 const removableType = G.route_({ action: 'type.save', token: token, data: { name: 'ทดสอบลบ' } }).type
 const deleteTypeRes = G.route_({ action: 'type.delete', token: token, requestId: 'rq-type-delete-1', data: { id: removableType.id } })

@@ -560,6 +560,7 @@ function route_(req) {
   if (action === 'logout') return logout_(req.token)
   if (action === 'me') return { ok: true, user: publicUser_(user) }
   if (action === 'bootstrap') return bootstrap_(user)
+  if (action === 'customer.idCardImage') return customerIdCardImage_(data)
   if (action === 'product.create') return productCreate_(data, user, req.requestId)
   if (action === 'product.update') return productUpdate_(data, user, req.requestId)
   if (action === 'product.get') return productGet_(data, user)
@@ -579,6 +580,39 @@ function route_(req) {
   if (action === 'user.password') return userPassword_(data, user)
 
   return { ok: false, error: 'unknown-action' }
+}
+
+function customerIdCardImage_(data) {
+  var customerName = String(data.customerName || '').trim()
+  if (!customerName || customerName.length > 120) return { ok: false, error: 'invalid-customer-name' }
+  if (typeof DriveApp === 'undefined') return { ok: false, error: 'unsupported-provider' }
+
+  var folders = DriveApp.getFoldersByName('ID-Card')
+  if (!folders.hasNext()) return { ok: false, error: 'id-card-folder-not-found' }
+  var folder = folders.next()
+  if (folders.hasNext()) return { ok: false, error: 'id-card-folder-ambiguous' }
+
+  var fileNames = [
+    customerName, customerName + '.jpg', customerName + '.jpeg',
+    customerName + '.png', customerName + '.webp'
+  ]
+  var match = null
+  for (var i = 0; i < fileNames.length; i++) {
+    var files = folder.getFilesByName(fileNames[i])
+    while (files.hasNext()) {
+      var file = files.next()
+      var mimeType = String(file.getMimeType() || '')
+      if (!/^image\/(?:jpeg|png|webp)$/i.test(mimeType)) continue
+      if (match) return { ok: false, error: 'id-card-image-ambiguous' }
+      match = file
+    }
+  }
+  if (!match) return { ok: true, found: false }
+  if (match.getSize() > 2 * 1024 * 1024) return { ok: false, error: 'id-card-image-too-large' }
+
+  var imageType = String(match.getMimeType()).toLowerCase()
+  var imageData = Utilities.base64Encode(match.getBlob().getBytes())
+  return { ok: true, found: true, src: 'data:' + imageType + ';base64,' + imageData }
 }
 
 /* ---------- การยืนยันตัวตน ---------- */

@@ -353,6 +353,12 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .product-list-row > .product-status { grid-column: 4; }
 .product-list-row > .product-delete-action { grid-column: 5; }
 .product-status { width: 120px; }
+.customer-info { display: flex; align-items: center; gap: var(--space-3); }
+.customer-info > div { min-width: 0; }
+.customer-id-card-photo {
+  width: 48px; height: 60px; flex: 0 0 auto; object-fit: cover;
+  border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+}
 .product-delete-action { width: 43px; justify-content: center; }
 .btn.ghost.product-delete-action { color: var(--color-danger); }
 .btn.ghost.product-delete-action:hover { background: var(--color-danger-soft); color: var(--color-danger); }

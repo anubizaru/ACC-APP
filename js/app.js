@@ -1070,7 +1070,14 @@
 
   var ProductRecordDialog = {
     props: ['product', 'statements'],
+    data: function () {
+      return {
+        customerImageUrl: ''
+      }
+    },
     computed: {
+      customerImageSrc: function () { return this.customerImageUrl || 'assets/sample-id-card.jpg' },
+      hasCustomerImage: function () { return !!this.customerImageUrl },
       latestInterestStatement: function () {
         var statements = this.statements.filter(function (statement) {
           return statement.type === 'interest' && !statement.void && !statement.voidOf
@@ -1081,9 +1088,32 @@
         return statements.length ? statements[statements.length - 1] : null
       }
     },
+    watch: {
+      'product.customerName': function () { this.refreshCustomerImage() }
+    },
+    mounted: function () { this.refreshCustomerImage() },
+    beforeUnmount: function () {
+      if (this.customerImageUrl) URL.revokeObjectURL(this.customerImageUrl)
+    },
     methods: {
       fmtDate: fmtDate,
       fmtMoney: fmtMoney,
+      refreshCustomerImage: function () {
+        if (this.customerImageUrl) URL.revokeObjectURL(this.customerImageUrl)
+        this.customerImageUrl = ''
+        var filename = normalizeCustomerImageName(this.product.customerName)
+        var file = customerImageFolder.files[filename]
+        if (file) this.customerImageUrl = URL.createObjectURL(file)
+      },
+      handleCustomerImageError: function () {
+        if (this.customerImageUrl) {
+          URL.revokeObjectURL(this.customerImageUrl)
+          this.customerImageUrl = ''
+          snack('เปิดภาพลูกค้าไม่สำเร็จ ใช้ภาพตัวอย่างแทน', true)
+        } else {
+          snack('เปิดภาพตัวอย่างไม่สำเร็จ', true)
+        }
+      },
       remainingDays: function (endDate) { return daysLeft(endDate) },
       remainingDaysClass: function (endDate) {
         var days = daysLeft(endDate)
@@ -1095,7 +1125,10 @@
       <Modal :title="\'รายละเอียดรายการ · สินค้าเลขที่ \' + product.productNo" @close="$emit(\'close\')">\
         <div class="payment-receipt" data-testid="product-record-details">\
           <div class="payment-receipt-heading">รายละเอียดรายการสินค้า</div>\
-          <div class="payment-receipt-product">สินค้าเลขที่ {{ product.productNo }}</div>\
+          <div class="payment-receipt-image" role="img" :aria-label="hasCustomerImage ? \'ภาพของลูกค้า \' + product.customerName : \'ภาพตัวอย่างสินค้า\'">\
+            <img :src="customerImageSrc" alt="" @error="handleCustomerImageError" />\
+            <span>{{ hasCustomerImage ? \'ภาพลูกค้า\' : \'ภาพตัวอย่าง\' }}</span>\
+          </div>\
           <div class="payment-receipt-details">\
             <div class="payment-receipt-row"><span>ชื่อลูกค้า</span><b>{{ product.customerName }}</b></div>\
             <div class="payment-receipt-row"><span>รายการสินค้า</span><b>{{ product.detail }}</b></div>\
